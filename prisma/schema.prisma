@@ -1,0 +1,408 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+}
+
+enum PoliticianRole {
+  PRIME_MINISTER
+  CHIEF_MINISTER
+  CENTRAL_MINISTER
+  STATE_MINISTER
+  MP_LOK_SABHA
+  MP_RAJYA_SABHA
+  MLA
+  LEADER_OF_OPPOSITION
+}
+
+enum PartySymbol {
+  BJP
+  INC
+  AAP
+  SP
+  BSP
+  TMC
+  DMK
+  AIADMK
+  NCP
+  SS
+  JDU
+  RJD
+  TRS
+  YSR_CP
+  TDP
+  BJD
+  CPI
+  CPM
+  AIMIM
+  OTHER
+  INDEPENDENT
+}
+
+enum ConstituencyType {
+  LOK_SABHA
+  VIDHAN_SABHA
+}
+
+enum PoliticianStatus {
+  ACTIVE
+  INACTIVE
+  DECEASED
+  RESIGNED
+  SUSPENDED
+}
+
+enum ElectionType {
+  LOK_SABHA
+  VIDHAN_SABHA
+  RAJYA_SABHA
+  BY_ELECTION
+  MUNICIPAL
+  PANCHAYAT
+}
+
+enum ElectionStatus {
+  UPCOMING
+  NOMINATION_OPEN
+  CAMPAIGN_ONGOING
+  VOTING_DAY
+  COUNTING
+  COMPLETED
+  CANCELLED
+}
+
+enum NewsStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  FLAGGED
+}
+
+enum NewsCategory {
+  NATIONAL
+  STATE
+  ELECTION
+  PARLIAMENT
+  JUDICIARY
+  INFRASTRUCTURE
+  ECONOMY
+  FOREIGN_AFFAIRS
+  DEFENCE
+  HEALTH
+  EDUCATION
+  ENVIRONMENT
+  CRIME
+  OTHER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum NotificationTarget {
+  ALL
+  STATE
+  CONSTITUENCY
+  SPECIFIC_USERS
+}
+
+enum NotificationStatus {
+  DRAFT
+  SENT
+  FAILED
+  SCHEDULED
+}
+
+model State {
+  id             String         @id @default(cuid())
+  name           String         @unique
+  code           String         @unique
+  capital        String
+  isUT           Boolean        @default(false)
+  totalSeats     Int
+  lsSeats        Int
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  districts      District[]
+  constituencies Constituency[]
+  politicians    Politician[]
+  elections      Election[]
+  users          User[]
+  news           News[]
+  notifications  Notification[]
+  @@map("states")
+}
+
+model District {
+  id             String         @id @default(cuid())
+  name           String
+  stateId        String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  state          State          @relation(fields: [stateId], references: [id])
+  constituencies Constituency[]
+  @@unique([name, stateId])
+  @@map("districts")
+}
+
+model Constituency {
+  id           String           @id @default(cuid())
+  name         String
+  number       Int
+  type         ConstituencyType
+  stateId      String
+  districtId   String?
+  isReserved   Boolean          @default(false)
+  reservedFor  String?
+  totalVoters  Int?
+  latitude     Float?
+  longitude    Float?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  state        State            @relation(fields: [stateId], references: [id])
+  district     District?        @relation(fields: [districtId], references: [id])
+  politicians  Politician[]
+  elections    ElectionConstituency[]
+  users        User[]
+  @@unique([number, type, stateId])
+  @@index([latitude, longitude])
+  @@map("constituencies")
+}
+
+model Politician {
+  id                  String           @id @default(cuid())
+  name                String
+  nameHindi           String?
+  slug                String           @unique
+  role                PoliticianRole
+  party               PartySymbol
+  status              PoliticianStatus @default(ACTIVE)
+  stateId             String?
+  constituencyId      String?
+  photoUrl            String?
+  dob                 DateTime?
+  education           String?
+  assets              String?
+  criminalCases       Int              @default(0)
+  termStart           DateTime?
+  termEnd             DateTime?
+  bio                 String?
+  socialTwitter       String?
+  socialFacebook      String?
+  socialInstagram     String?
+  website             String?
+  approvalScore       Float            @default(0)
+  totalRatings        Int              @default(0)
+  scoreEducation      Float            @default(0)
+  scoreCleanliness    Float            @default(0)
+  scoreLawOrder       Float            @default(0)
+  scoreInfrastructure Float            @default(0)
+  scorePublicAffairs  Float            @default(0)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  state               State?           @relation(fields: [stateId], references: [id])
+  constituency        Constituency?    @relation(fields: [constituencyId], references: [id])
+  ratings             Rating[]
+  newsMentions        NewsMention[]
+  savedBy             SavedPolitician[]
+  @@index([role])
+  @@index([party])
+  @@index([stateId])
+  @@index([approvalScore])
+  @@map("politicians")
+}
+
+model Rating {
+  id             String     @id @default(cuid())
+  userId         String
+  politicianId   String
+  education      Int
+  cleanliness    Int
+  lawOrder       Int
+  infrastructure Int
+  publicAffairs  Int
+  overallScore   Float
+  comment        String?
+  ratingMonth    Int
+  ratingYear     Int
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  user           User       @relation(fields: [userId], references: [id])
+  politician     Politician @relation(fields: [politicianId], references: [id])
+  @@unique([userId, politicianId, ratingMonth, ratingYear])
+  @@index([politicianId])
+  @@index([userId])
+  @@map("ratings")
+}
+
+model Election {
+  id             String         @id @default(cuid())
+  name           String
+  type           ElectionType
+  status         ElectionStatus @default(UPCOMING)
+  stateId        String?
+  totalSeats     Int
+  votingDate     DateTime?
+  resultDate     DateTime?
+  nominationEnd  DateTime?
+  description    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  state          State?         @relation(fields: [stateId], references: [id])
+  constituencies ElectionConstituency[]
+  candidates     Candidate[]
+  @@index([status])
+  @@index([type])
+  @@map("elections")
+}
+
+model ElectionConstituency {
+  id             String       @id @default(cuid())
+  electionId     String
+  constituencyId String
+  winnerId       String?
+  election       Election     @relation(fields: [electionId], references: [id])
+  constituency   Constituency @relation(fields: [constituencyId], references: [id])
+  @@unique([electionId, constituencyId])
+  @@map("election_constituencies")
+}
+
+model Candidate {
+  id             String      @id @default(cuid())
+  electionId     String
+  politicianId   String?
+  name           String
+  party          PartySymbol
+  constituencyId String?
+  votesReceived  Int?
+  isWinner       Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+  election       Election    @relation(fields: [electionId], references: [id])
+  @@map("candidates")
+}
+
+model News {
+  id          String       @id @default(cuid())
+  title       String
+  summary     String?
+  url         String       @unique
+  source      String
+  imageUrl    String?
+  category    NewsCategory @default(OTHER)
+  status      NewsStatus   @default(DRAFT)
+  stateId     String?
+  isFeatured  Boolean      @default(false)
+  isBreaking  Boolean      @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  state       State?       @relation(fields: [stateId], references: [id])
+  mentions    NewsMention[]
+  bookmarks   NewsBookmark[]
+  @@index([status])
+  @@index([category])
+  @@index([publishedAt])
+  @@map("news")
+}
+
+model NewsMention {
+  id           String     @id @default(cuid())
+  newsId       String
+  politicianId String
+  createdAt    DateTime   @default(now())
+  news         News       @relation(fields: [newsId], references: [id])
+  politician   Politician @relation(fields: [politicianId], references: [id])
+  @@unique([newsId, politicianId])
+  @@map("news_mentions")
+}
+
+model User {
+  id               String        @id @default(cuid())
+  phone            String        @unique
+  name             String?
+  email            String?       @unique
+  avatarUrl        String?
+  status           UserStatus    @default(ACTIVE)
+  stateId          String?
+  constituencyId   String?
+  isAdmin          Boolean       @default(false)
+  lastLoginAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  state            State?        @relation(fields: [stateId], references: [id])
+  constituency     Constituency? @relation(fields: [constituencyId], references: [id])
+  ratings          Rating[]
+  otpTokens        OtpToken[]
+  savedPoliticians SavedPolitician[]
+  bookmarks        NewsBookmark[]
+  deviceTokens     DeviceToken[]
+  @@index([phone])
+  @@map("users")
+}
+
+model OtpToken {
+  id        String   @id @default(cuid())
+  userId    String
+  phone     String
+  otp       String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  @@index([phone])
+  @@map("otp_tokens")
+}
+
+model SavedPolitician {
+  id           String     @id @default(cuid())
+  userId       String
+  politicianId String
+  createdAt    DateTime   @default(now())
+  user         User       @relation(fields: [userId], references: [id])
+  politician   Politician @relation(fields: [politicianId], references: [id])
+  @@unique([userId, politicianId])
+  @@map("saved_politicians")
+}
+
+model NewsBookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  newsId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  news      News     @relation(fields: [newsId], references: [id])
+  @@unique([userId, newsId])
+  @@map("news_bookmarks")
+}
+
+model Notification {
+  id          String             @id @default(cuid())
+  title       String
+  body        String
+  target      NotificationTarget @default(ALL)
+  stateId     String?
+  status      NotificationStatus @default(DRAFT)
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  createdBy   String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  state       State?             @relation(fields: [stateId], references: [id])
+  @@map("notifications")
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  platform  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id])
+  @@map("device_tokens")
+}
